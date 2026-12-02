@@ -175,6 +175,39 @@ h2{font-size:clamp(2rem,6vw,3rem);font-weight:900;margin:.1em 0 .2em;text-wrap:b
 .hint .pts{white-space:nowrap}
 .hint .body{min-width:0}
 @media (max-width:620px){.secs{font-size:1.6rem}.hint{grid-template-columns:4.4rem minmax(0,1fr)}}
+
+/* ---- tri časti + finále ---- */
+.topic{font-size:clamp(2.4rem,10vw,4.6rem);margin:.1em 0 .4rem;overflow-wrap:anywhere}
+.qtext{font-size:1.45rem;font-weight:600;margin:.4rem 0 1rem;overflow-wrap:anywhere;text-wrap:balance;line-height:1.35}
+.partbadge{display:inline-block;padding:.2rem .65rem;border-radius:999px;background:var(--gold);color:var(--on-gold);font-weight:700;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase}
+.steps{margin:.8rem 0 0;padding-left:1.2rem;max-width:62ch}
+.steps li{margin:.35rem 0}
+.rank{list-style:none;margin:1rem 0 0;padding:0;display:grid;gap:6px}
+.rank li{display:grid;grid-template-columns:2.4rem minmax(0,1fr) auto auto;gap:.8rem;align-items:center;padding:.55rem .9rem;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.rank .rk{font-family:var(--display);font-weight:900;font-size:1.6rem;color:var(--ink-2)}
+.rank .nm{overflow-wrap:anywhere;font-weight:600}
+.rank .sc{font-family:var(--display);font-weight:900;font-size:1.9rem;font-variant-numeric:tabular-nums}
+.rank li.me{border:2px solid var(--accent)}
+.rank li.fin{background:var(--surface-2)}
+.rank li.out{opacity:.6}
+.tag{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+.cluster{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:.6rem .8rem;border:1px solid var(--line);border-radius:6px;background:var(--surface);margin-top:8px}
+.cluster.uni{border:2px solid var(--good)}
+.cluster.dup{border:2px solid var(--bad)}
+.cluster.win{border:2px solid var(--gold)}
+.cluster.off{border-style:dashed;background:transparent}
+.cl-body{min-width:0;flex:1}
+.cl-side{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.cl-pts{font-family:var(--display);font-weight:900;font-size:1.6rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cl-pts.pos{color:var(--good)}.cl-pts.neg{color:var(--bad)}
+button.chip{cursor:pointer;font:inherit;color:inherit;text-align:left}
+button.chip:hover{border-color:var(--accent)}
+.chip.sel{outline:3px solid var(--accent);outline-offset:1px}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:.6rem}
+.admin{margin-top:2.2rem;padding-top:1rem;border-top:1px solid var(--line)}
+.bignum{font-family:var(--display);font-weight:900;font-size:clamp(2.6rem,10vw,4.4rem);line-height:1}
+.note{padding:.7rem .9rem;border:1px dashed var(--line);border-radius:6px;color:var(--ink-2);margin-top:1rem}
+@media (max-width:620px){.rank li{grid-template-columns:2rem minmax(0,1fr) auto auto;gap:.5rem}.cluster{flex-direction:column;align-items:stretch}.cl-side{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -186,9 +219,13 @@ h2{font-size:clamp(2rem,6vw,3rem);font-weight:900;margin:.1em 0 .2em;text-wrap:b
 'use strict';
 
 const LADDER = [100, 80, 60, 40, 20];
-const HINT_MS = window.PN_HINT_MS || 15000;
+const T = Object.assign({ hint: 15000, p2: 30000, bet: 20000, p3: 30000, fin: 30000 }, window.PN_MS || {});
+if (window.PN_HINT_MS) T.hint = window.PN_HINT_MS;
 const GRACE = 700;
-const PER_CAT = 5;
+const UNIQUE_PTS = 25, DUP_STEP = 10, MIN_STAKE = 10, AUTO_STAKE = 50;
+const STAGES = ['p1', 'p2', 'p3', 'fin'];
+const MAXN = { p1: 10, p2: 10, p3: 10, fin: 5 };
+const TITLE = { p1: 'Časť 1 · Päť nápovedí', p2: 'Časť 2 · Originálne odpovede', p3: 'Časť 3 · Stávky', fin: 'Finále · Tipovačka' };
 const CFG = window.FIREBASE_CONFIG;
 const DEMO = !(CFG && CFG.apiKey && CFG.databaseURL);
 const $app = document.getElementById('app');
@@ -332,13 +369,26 @@ const DB = DEMO ? localDB() : fbDB(CFG);
 
 /* ---------- stav ---------- */
 const S = {
-  stage: 'boot', err: '', isMod: false, connected: false,
-  players: {}, game: {}, cats: [], myAns: null, ansAll: {}, bank: null,
-  inp: {}, loginOpen: false, loginErr: '', toast: '', confirmNew: false, confirmWipe: false
+  boot: 'boot', err: '', isMod: false, connected: false,
+  players: {}, game: {}, counts: null, bank: null,
+  myAns: null, myBet: null, ansAll: {}, betAll: {},
+  inp: {}, loginOpen: false, loginErr: '', toast: '', confirm: '', sel: {}, qkey: ''
 };
 let unsubs = [], busy = false, toastT = null, lastPres = 0;
 const G = () => S.game || {};
 const me = () => S.players[DB.uid] || null;
+const named = () => Object.keys(S.players).filter(u => S.players[u].name);
+const onlineNamed = () => named().filter(u => S.players[u].online);
+const score = u => (S.players[u] && S.players[u].score) || 0;
+const isFin = u => !!(G().finalists && G().finalists[u]);
+const total = st => (S.counts && S.counts[st]) || 0;
+const stageOf = () => G().stage || 'lobby';
+const phaseOf = () => G().phase || 'lobby';
+const bq = (st, i) => { const a = S.bank && S.bank[st]; return a ? toArr(a)[i] : null; };
+const sgn = n => n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '0';
+const fmt = n => Number(n).toLocaleString('sk-SK');
+const playing = () => !!(me() && me().name);
+const defStake = u => score(u) < MIN_STAKE ? AUTO_STAKE : MIN_STAKE;
 
 function toast(msg) {
   S.toast = msg; render();
@@ -370,27 +420,36 @@ async function boot() {
     await DB.init();
     if (!DB.uid) await DB.signInAnon();
     if (!DB.isAnon) await checkMod();
-    S.stage = 'ready';
+    S.boot = 'ready';
     subscribe();
     setInterval(tick, 250);
   } catch (e) {
-    S.stage = 'error'; S.err = (e && e.message) || String(e);
+    S.boot = 'error'; S.err = (e && e.message) || String(e);
   }
+  render();
+}
+function onGame(v) {
+  S.game = v || {};
+  const g = S.game, key = (g.stage || '') + ':' + (g.q ? g.q.n : '');
+  if (key !== S.qkey) { S.qkey = key; S.inp.ans = ''; S.inp.bet = ''; S.sel = {}; }
+  syncAnswered();
   render();
 }
 function subscribe() {
   unsubs.forEach(f => f()); unsubs = [];
-  S.myAns = null; S.ansAll = {};
-  const onErr = e => { S.err = 'Chyba čítania z databázy: ' + (e && e.message || e); S.stage = 'error'; render(); };
+  S.myAns = null; S.myBet = null; S.ansAll = {}; S.betAll = {};
+  const onErr = e => { S.err = 'Chyba čítania z databázy: ' + (e && e.message || e); S.boot = 'error'; render(); };
   unsubs.push(DB.on('players', v => { S.players = v || {}; ensureOnline(); render(); }, onErr));
-  unsubs.push(DB.on('game', v => { S.game = v || {}; render(); }, onErr));
-  unsubs.push(DB.on('meta/cats', v => { S.cats = toArr(v); render(); }, onErr));
+  unsubs.push(DB.on('game', onGame, onErr));
+  unsubs.push(DB.on('meta/counts', v => { S.counts = v; render(); }, onErr));
   unsubs.push(DB.on('.info/connected', v => { S.connected = v === true; ensureOnline(); }));
   if (S.isMod) {
     unsubs.push(DB.on('answers', v => { S.ansAll = v || {}; S.myAns = S.ansAll[DB.uid] || null; syncAnswered(); render(); }, onErr));
+    unsubs.push(DB.on('bets', v => { S.betAll = v || {}; S.myBet = S.betAll[DB.uid] || null; syncAnswered(); render(); }, onErr));
     unsubs.push(DB.on('bank', v => { S.bank = v; render(); }, onErr));
   } else {
     unsubs.push(DB.on('answers/' + DB.uid, v => { S.myAns = v; render(); }, onErr));
+    unsubs.push(DB.on('bets/' + DB.uid, v => { S.myBet = v; render(); }, onErr));
   }
 }
 function ensureOnline() {
@@ -411,7 +470,7 @@ async function join() {
     await DB.set('players/' + DB.uid + '/name', name);
     await DB.set('players/' + DB.uid + '/online', true);
     DB.onDisc('players/' + DB.uid + '/online', false);
-  } catch (e) { toast('Vstup do hry zlyhal: ' + (e && e.message || e)); }
+  } catch (e) { toast('Vstup do hry zlyhal. Možno už hra beží a pripájanie je zamknuté.'); }
 }
 async function modLogin() {
   const em = (S.inp.em || '').trim(), pw = S.inp.pw || '';
@@ -430,305 +489,678 @@ async function modLogin() {
 }
 async function modLogout() {
   try {
-    if (me() && me().name) await DB.set('players/' + DB.uid + '/online', false).catch(() => {}); await DB.signOut(); await DB.signInAnon(); } catch (e) {}
+    if (me() && me().name) await DB.set('players/' + DB.uid + '/online', false).catch(() => {});
+    await DB.signOut(); await DB.signInAnon();
+  } catch (e) {}
   S.isMod = false; S.bank = null; subscribe(); render();
 }
 
 /* ---------- moderátor: otázky ---------- */
-const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'tema';
 async function uploadBank(file) {
   try {
     const j = JSON.parse(await file.text());
-    if (!j || !Array.isArray(j.cats) || !j.cats.length) throw new Error('V súbore chýba zoznam tém (cats).');
-    const bank = {}, meta = []; const seen = {}; let total = 0;
-    j.cats.forEach((c, ci) => {
-      if (!c.name || !Array.isArray(c.q)) throw new Error('Téma č. ' + (ci + 1) + ' nemá názov alebo otázky.');
-      let id = slug(c.id || c.name); while (seen[id]) id += '_'; seen[id] = 1;
-      const qs = c.q.slice(0, PER_CAT).map((q, qi) => {
-        if (!q.answer || !Array.isArray(q.hints) || q.hints.length !== 5 || q.hints.some(h => !h))
-          throw new Error('Otázka ' + (qi + 1) + ' v téme „' + c.name + '“ musí mať odpoveď a presne 5 nápovedí.');
-        return { answer: String(q.answer), hints: q.hints.map(String) };
-      });
-      total += qs.length;
-      bank[id] = { name: String(c.name), order: ci, q: qs };
-      meta.push({ id, name: String(c.name), n: qs.length });
+    const need = (key, label) => {
+      if (!Array.isArray(j[key]) || !j[key].length) throw new Error('V súbore chýba zoznam „' + key + '“ (' + label + ').');
+      return j[key];
+    };
+    const p1 = need('part1', 'časť 1').slice(0, MAXN.p1).map((q, i) => {
+      if (!q || !q.answer || !Array.isArray(q.hints) || q.hints.length !== 5 || q.hints.some(h => !h))
+        throw new Error('Časť 1, otázka ' + (i + 1) + ': potrebná odpoveď a presne 5 nápovedí.');
+      return { answer: String(q.answer), hints: q.hints.map(String) };
     });
-    await DB.update({ 'bank': { cats: bank }, 'meta/cats': meta });
-    toast('Otázky nahrané: ' + total + ' v ' + meta.length + ' témach.');
+    const p2 = need('part2', 'časť 2').slice(0, MAXN.p2).map((x, i) => {
+      const t = typeof x === 'string' ? x : x && x.topic;
+      if (!t) throw new Error('Časť 2, kolo ' + (i + 1) + ': chýba téma.');
+      return { topic: String(t) };
+    });
+    const p3 = need('part3', 'časť 3').slice(0, MAXN.p3).map((x, i) => {
+      if (!x || !x.topic || !x.question || !x.answer) throw new Error('Časť 3, otázka ' + (i + 1) + ': potrebná téma, otázka a odpoveď.');
+      return { topic: String(x.topic), question: String(x.question), answer: String(x.answer) };
+    });
+    const fin = need('final', 'finále').slice(0, MAXN.fin).map((x, i) => {
+      if (!x || !x.question || !Number.isInteger(x.answer)) throw new Error('Finále, otázka ' + (i + 1) + ': potrebná otázka a odpoveď ako celé číslo.');
+      return { question: String(x.question), answer: x.answer, unit: x.unit ? String(x.unit) : null };
+    });
+    await DB.update({
+      'bank': { p1, p2, p3, fin },
+      'meta/counts': { p1: p1.length, p2: p2.length, p3: p3.length, fin: fin.length }
+    });
+    toast('Otázky nahrané: časť 1 · ' + p1.length + ', časť 2 · ' + p2.length + ', časť 3 · ' + p3.length + ', finále · ' + fin.length + '.');
   } catch (e) { toast('Súbor sa nepodarilo načítať: ' + (e && e.message || e)); }
 }
-function curQ() {
-  const q = G().q;
-  if (!q || !S.bank || !S.bank.cats) return null;
-  const c = S.bank.cats[q.cat];
-  const x = c && toArr(c.q)[q.n - 1];
-  return x ? { answer: x.answer, hints: toArr(x.hints) } : null;
+
+/* ---------- moderátor: riadenie hry ---------- */
+function startGame() {
+  if (busy) return;
+  if (!named().length) { toast('Zatiaľ sa nepripojil žiadny hráč.'); return; }
+  if (!S.counts || STAGES.some(s => !total(s))) { toast('Najprv nahraj otázky.'); return; }
+  const up = { 'game': { stage: 'p1', phase: 'intro', done: 0, locked: true }, 'answers': null, 'bets': null };
+  named().forEach(u => { up['players/' + u + '/score'] = 0; });
+  write(up, 'Hra sa začala. Pripájanie je zamknuté.');
 }
-function startQuestion(cat, idx) {
-  if (busy || !S.bank || !S.bank.cats[cat]) return;
-  const c = S.bank.cats[cat], x = toArr(c.q)[idx];
-  if (!x) return;
-  const hints = toArr(x.hints);
-  write({
-    'answers': null,
-    'game/reveal': null,
-    'game/last': null,
-    'game/phase': 'question',
-    'game/q': {
-      key: cat + '_' + idx, cat, n: idx + 1, catName: c.name, hintIndex: 0,
-      hints: [hints[0]], dur: HINT_MS, deadline: DB.now() + HINT_MS, open: true
-    }
-  });
+function startRound() {
+  const g = G(), st = g.stage;
+  if (busy || phaseOf() === 'question' || phaseOf() === 'bet') return;
+  const idx = g.done | 0, it = bq(st, idx);
+  if (!it) { toast('V súbore chýba otázka č. ' + (idx + 1) + '.'); return; }
+  const up = { 'answers': null, 'game/reveal': null, 'game/last': null };
+  const q = { n: idx + 1, idx, open: true };
+  const now = DB.now();
+  if (st === 'p1') {
+    const hints = toArr(it.hints);
+    Object.assign(q, { hintIndex: 0, hints: [hints[0]], dur: T.hint, deadline: now + T.hint });
+    up['game/phase'] = 'question';
+  } else if (st === 'p2') {
+    Object.assign(q, { topic: it.topic, dur: T.p2, deadline: now + T.p2 });
+    up['game/phase'] = 'question';
+  } else if (st === 'p3') {
+    Object.assign(q, { topic: it.topic, dur: T.bet, deadline: now + T.bet });
+    up['game/phase'] = 'bet';
+    named().forEach(u => { if (score(u) < MIN_STAKE) up['bets/' + u] = { v: AUTO_STAKE, auto: true }; });
+  } else {
+    Object.assign(q, { text: it.question, unit: it.unit || null, dur: T.fin, deadline: now + T.fin });
+    up['game/phase'] = 'question';
+  }
+  up['game/q'] = q;
+  write(up);
 }
 function advance() {
-  const q = G().q, qd = curQ();
-  if (busy || !q || !qd) return;
+  const q = G().q, it = bq('p1', q ? q.idx : -1);
+  if (busy || !q || !it) return;
   const i = (q.hintIndex | 0) + 1;
   write({
     'game/q/hintIndex': i,
-    ['game/q/hints/' + i]: qd.hints[i],
-    'game/q/deadline': DB.now() + HINT_MS
+    ['game/q/hints/' + i]: toArr(it.hints)[i],
+    'game/q/deadline': DB.now() + T.hint
   });
 }
+function toQuestion() {
+  const g = G(), q = g.q, it = bq('p3', q ? q.idx : -1);
+  if (busy || g.phase !== 'bet' || !q || !it) return;
+  const up = {
+    'game/phase': 'question', 'game/q/text': it.question,
+    'game/q/dur': T.p3, 'game/q/deadline': DB.now() + T.p3, 'game/q/answered': null
+  };
+  named().forEach(u => { if (!S.betAll[u]) up['bets/' + u] = { v: defStake(u), auto: true }; });
+  write(up);
+}
 function endRound() {
-  const q = G().q, qd = curQ();
-  if (busy || !q || !qd || G().phase !== 'question') return;
-  const ans = {};
-  Object.keys(S.ansAll || {}).forEach(u => {
-    const a = S.ansAll[u];
-    ans[u] = { name: (S.players[u] || {}).name || '?', text: a.text, hint: a.hint | 0 };
-  });
-  write({
-    'game/phase': 'reveal',
-    'game/q/open': false,
-    'game/reveal': { hints: qd.hints, answer: qd.answer, answers: ans }
-  });
+  const g = G(), q = g.q, st = g.stage, it = bq(st, q ? q.idx : -1);
+  if (busy || !q || !it || g.phase !== 'question') return;
+  const nm = u => (S.players[u] || {}).name || '?';
+  let rv;
+  if (st === 'p1') {
+    const answers = {};
+    Object.keys(S.ansAll).forEach(u => { const a = S.ansAll[u]; answers[u] = { name: nm(u), text: a.text, hint: a.hint | 0 }; });
+    rv = { hints: toArr(it.hints), answer: it.answer, answers };
+  } else if (st === 'p2') {
+    const items = {};
+    Object.keys(S.ansAll).forEach(u => { items[u] = { name: nm(u), text: S.ansAll[u].text }; });
+    rv = { topic: q.topic, items };
+  } else if (st === 'p3') {
+    const rows = {};
+    named().forEach(u => {
+      const a = S.ansAll[u], b = S.betAll[u];
+      const r = { name: nm(u), v: b ? b.v : defStake(u), text: a ? a.text : '' };
+      if (!a) r.ok = false;
+      if (b && b.auto) r.auto = true;
+      rows[u] = r;
+    });
+    rv = { topic: q.topic, question: q.text, answer: it.answer, rows };
+  } else {
+    const guesses = {};
+    Object.keys(S.ansAll).forEach(u => {
+      const a = S.ansAll[u];
+      if (!isFin(u) || typeof a.v !== 'number') return;
+      guesses[u] = { name: nm(u), v: a.v, d: Math.abs(a.v - it.answer) };
+    });
+    const us = Object.keys(guesses), best = us.length ? Math.min.apply(null, us.map(u => guesses[u].d)) : null;
+    const w = us.filter(u => guesses[u].d === best);
+    rv = { question: q.text, answer: it.answer, unit: it.unit || null, guesses };
+    if (w.length === 1) rv.winner = w[0];
+  }
+  write({ 'game/phase': 'reveal', 'game/q/open': false, 'game/reveal': rv });
 }
 function syncAnswered() {
   const g = G();
-  if (!S.isMod || g.phase !== 'question' || !g.q) return;
-  const map = {}; Object.keys(S.ansAll || {}).forEach(u => { map[u] = true; });
+  if (!S.isMod || !g.q || (g.phase !== 'question' && g.phase !== 'bet')) return;
+  const src = g.phase === 'bet' ? S.betAll : S.ansAll;
+  const map = {}; Object.keys(src || {}).forEach(u => { map[u] = true; });
   const cur = g.q.answered || {};
   if (JSON.stringify(Object.keys(map).sort()) !== JSON.stringify(Object.keys(cur).sort()))
     DB.set('game/q/answered', Object.keys(map).length ? map : null).catch(() => {});
 }
 function judge(uid, v) {
-  const a = (G().reveal || {}).answers || {};
-  const next = a[uid] && a[uid].ok === v ? null : v;
-  DB.set('game/reveal/answers/' + uid + '/ok', next).catch(e => toast('Zápis zlyhal: ' + e.message));
-}
-function award() {
-  const g = G(), rv = g.reveal, q = g.q;
-  if (busy || !rv || !q) return;
-  const ans = rv.answers || {}, up = {}, results = {};
-  Object.keys(ans).forEach(u => {
-    const a = ans[u], pts = a.ok === true ? LADDER[a.hint] : 0;
-    results[u] = { name: a.name, pts, text: a.text };
-    if (pts) up['players/' + u + '/score'] = ((S.players[u] || {}).score || 0) + pts;
-  });
-  up['game/used/' + q.key] = true;
-  up['game/phase'] = 'board';
-  up['game/q'] = null;
-  up['game/reveal'] = null;
-  up['game/last'] = { cat: q.catName, answer: rv.answer, results };
-  up['answers'] = null;
-  write(up);
-}
-function cancelQuestion() {
-  write({ 'game/phase': 'board', 'game/q': null, 'game/reveal': null, 'answers': null });
-}
-function newGame() {
-  if (!S.confirmNew) { S.confirmNew = true; render(); return; }
-  S.confirmNew = false;
-  const up = { 'game': { phase: 'board' }, 'answers': null };
-  Object.keys(S.players).forEach(u => { up['players/' + u + '/score'] = 0; });
-  write(up, 'Nová hra začala.');
-}
-function completeReset() {
-  if (!S.confirmWipe) { S.confirmWipe = true; render(); return; }
-  S.confirmWipe = false;
-  S.confirmNew = false;
-  write({
-    'players': null,
-    'answers': null,
-    'game': { phase: 'board', q: null, reveal: null, last: null, used: null }
-  }, 'Kompletný reset prebehol. Hráči sa môžu znova pripojiť.');
+  const st = stageOf(), rv = G().reveal || {};
+  const node = st === 'p1' ? 'answers' : 'rows';
+  const cur = rv[node] && rv[node][uid];
+  const next = cur && cur.ok === v ? null : v;
+  DB.set('game/reveal/' + node + '/' + uid + '/ok', next).catch(e => toast('Zápis zlyhal: ' + e.message));
 }
 
-/* ---------- hráč: odpoveď ---------- */
+/* časť 2: zhody určuje moderátor, počítač len spočíta body */
+function p2Deltas(items) {
+  const d = {}, groups = {};
+  Object.keys(items || {}).forEach(u => {
+    const it = items[u];
+    if (it.bad || !it.text) { d[u] = 0; return; }
+    const k = it.g != null ? 'g' + it.g : 'u' + u;
+    (groups[k] = groups[k] || []).push(u);
+  });
+  Object.keys(groups).forEach(k => {
+    const m = groups[k], v = m.length === 1 ? UNIQUE_PTS : -DUP_STEP * m.length;
+    m.forEach(u => { d[u] = v; });
+  });
+  return d;
+}
+function p2Group() {
+  const items = (G().reveal || {}).items || {};
+  const sel = Object.keys(S.sel).filter(u => items[u]);
+  if (sel.length < 2) { toast('Vyber aspoň dve odpovede.'); return; }
+  const gs = new Set(); sel.forEach(u => { if (items[u].g != null) gs.add(items[u].g); });
+  const target = gs.size ? Math.min.apply(null, Array.from(gs)) : 1 + Math.max(0, ...Object.keys(items).map(u => items[u].g || 0));
+  const up = {};
+  Object.keys(items).forEach(u => {
+    if (S.sel[u] || (items[u].g != null && gs.has(items[u].g))) up['game/reveal/items/' + u + '/g'] = target;
+  });
+  S.sel = {}; write(up);
+}
+function p2Ungroup() {
+  const items = (G().reveal || {}).items || {}, up = {};
+  Object.keys(S.sel).forEach(u => { if (items[u]) up['game/reveal/items/' + u + '/g'] = null; });
+  if (!Object.keys(up).length) { toast('Najprv vyber odpovede.'); return; }
+  S.sel = {}; write(up);
+}
+function p2Bad() {
+  const items = (G().reveal || {}).items || {};
+  const sel = Object.keys(S.sel).filter(u => items[u]);
+  if (!sel.length) { toast('Najprv vyber odpovede.'); return; }
+  const allBad = sel.every(u => items[u].bad);
+  const up = {};
+  sel.forEach(u => { up['game/reveal/items/' + u + '/bad'] = allBad ? null : true; });
+  S.sel = {}; write(up);
+}
+
+function award() {
+  const g = G(), rv = g.reveal, q = g.q, st = g.stage;
+  if (busy || !rv || !q) return;
+  const up = {}, lines = {};
+  const ns = u => up['players/' + u + '/score'] != null ? up['players/' + u + '/score'] : score(u);
+  const apply = (u, delta, extra) => {
+    const old = score(u), nw = Math.max(0, old + delta);
+    up['players/' + u + '/score'] = nw;
+    lines[u] = Object.assign({ d: nw - old }, extra);
+  };
+  let last = { stage: st, n: q.n };
+  if (st === 'p1') {
+    Object.keys(rv.answers || {}).forEach(u => {
+      const a = rv.answers[u];
+      apply(u, a.ok === true ? LADDER[a.hint] : 0, { name: a.name, text: a.text });
+    });
+    last.answer = rv.answer;
+  } else if (st === 'p2') {
+    const d = p2Deltas(rv.items);
+    Object.keys(rv.items || {}).forEach(u => {
+      const it = rv.items[u];
+      apply(u, d[u], { name: it.name, text: it.text, bad: !!it.bad });
+    });
+    last.topic = rv.topic;
+  } else if (st === 'p3') {
+    Object.keys(rv.rows || {}).forEach(u => {
+      const r = rv.rows[u];
+      apply(u, r.ok === true ? r.v : -r.v, { name: r.name, text: r.text, stake: r.v, ok: r.ok === true });
+    });
+    last.answer = rv.answer; last.question = rv.question;
+  } else {
+    Object.keys(rv.guesses || {}).forEach(u => {
+      const x = rv.guesses[u];
+      lines[u] = { name: x.name, text: String(x.v), dist: x.d, won: rv.winner === u };
+    });
+    last.answer = rv.answer; last.question = rv.question; last.unit = rv.unit || null;
+    if (!rv.winner) last.annulled = true;
+  }
+  last.lines = lines;
+  const done = (g.done | 0) + 1;
+  up['game/done'] = done; up['game/last'] = last;
+  up['game/q'] = null; up['game/reveal'] = null; up['answers'] = null; up['bets'] = null;
+  if (st === 'fin') {
+    const pts = u => ((g.fin && g.fin.pts && g.fin.pts[u]) || 0) + (rv.winner === u ? 1 : 0);
+    if (rv.winner) up['game/fin/pts/' + rv.winner] = pts(rv.winner);
+    const fs = Object.keys(g.finalists || {});
+    const mx = Math.max(0, ...fs.map(pts));
+    const target = Math.floor(total('fin') / 2) + 1;
+    if (mx >= target || done >= total('fin')) {
+      const winners = {}; fs.filter(u => pts(u) === mx).forEach(u => { winners[u] = (S.players[u] || {}).name || '?'; });
+      up['game/phase'] = 'over';
+      up['game/over'] = { draw: Object.keys(winners).length !== 1, winners, max: mx };
+    } else up['game/phase'] = 'between';
+  } else if (done >= total(st)) {
+    up['game/phase'] = 'ranking';
+    if (st === 'p3') {
+      const ids = named().sort((a, b) => ns(b) - ns(a));
+      const thr = ids.length > 1 ? ns(ids[1]) : -1;
+      const fin = {};
+      ids.forEach((u, i) => { if (i < 2 || ns(u) >= thr) fin[u] = true; });
+      up['game/finalists'] = fin;
+    }
+  } else up['game/phase'] = 'between';
+  write(up);
+}
+function cancelRound() {
+  write({ 'game/phase': (G().done | 0) > 0 ? 'between' : 'intro', 'game/q': null, 'game/reveal': null, 'answers': null, 'bets': null });
+}
+function nextStage() {
+  const g = G(), st = g.stage;
+  if (busy) return;
+  if (st === 'p3') {
+    if (!Object.keys(g.finalists || {}).length) { toast('Vyber aspoň jedného finalistu.'); return; }
+    write({ 'game/stage': 'fin', 'game/phase': 'intro', 'game/done': 0, 'game/last': null, 'game/fin': null });
+  } else {
+    write({ 'game/stage': STAGES[STAGES.indexOf(st) + 1], 'game/phase': 'intro', 'game/done': 0, 'game/last': null });
+  }
+}
+function toggleFin(u) { DB.set('game/finalists/' + u, isFin(u) ? null : true).catch(e => toast('Zápis zlyhal: ' + e.message)); }
+function toggleLock() { DB.set('game/locked', G().locked ? null : true).catch(e => toast('Zápis zlyhal: ' + e.message)); }
+function resetGame(wipe) {
+  const key = wipe ? 'wipe' : 'restart';
+  if (S.confirm !== key) { S.confirm = key; render(); return; }
+  S.confirm = '';
+  const up = { 'game': { stage: 'lobby', phase: 'lobby' }, 'answers': null, 'bets': null };
+  if (wipe) up['players'] = null;
+  else named().forEach(u => { up['players/' + u + '/score'] = 0; });
+  write(up, wipe ? 'Hra aj všetci hráči boli vymazaní.' : 'Hra začína odznova, hráči zostali.');
+}
+
+/* ---------- hráč: odpoveď a stávka ---------- */
 function submitAnswer() {
-  const q = G().q, t = (S.inp.ans || '').trim();
-  if (!q || S.myAns || !t) return;
-  if (DB.now() > q.deadline) { toast('Čas na túto nápovedu vypršal.'); return; }
-  const hint = q.hintIndex | 0;
+  const g = G(), q = g.q, st = g.stage, raw = (S.inp.ans || '').trim();
+  if (!q || S.myAns || !raw) return;
+  if (DB.now() > q.deadline) { toast('Čas vypršal.'); return; }
+  let data;
+  if (st === 'fin') {
+    const t = raw.replace(/[\s ]/g, '');
+    if (!/^-?\d{1,15}$/.test(t)) { toast('Zadaj celé číslo, napríklad 828.'); return; }
+    data = { text: t, v: parseInt(t, 10) };
+  } else if (st === 'p1') data = { text: raw.slice(0, 80), hint: q.hintIndex | 0 };
+  else data = { text: raw.slice(0, 80) };
   S.inp.ans = '';
-  DB.set('answers/' + DB.uid, { text: t.slice(0, 80), hint })
-    .catch(() => toast('Odpoveď sa nepodarilo odoslať. Skús znova pri ďalšej nápovedi.'));
+  DB.set('answers/' + DB.uid, data)
+    .catch(() => toast('Odpoveď sa nepodarilo odoslať.'));
+}
+function submitBet() {
+  const q = G().q, t = (S.inp.bet || '').replace(/[\s ]/g, '');
+  if (!q || S.myBet) return;
+  if (!/^\d{1,9}$/.test(t)) { toast('Zadaj celé číslo.'); return; }
+  const v = parseInt(t, 10), sc = score(DB.uid);
+  if (v < MIN_STAKE) { toast('Minimálna stávka je ' + MIN_STAKE + ' b.'); return; }
+  if (v > sc) { toast('Nemôžeš staviť viac, než máš (' + sc + ' b).'); return; }
+  if (DB.now() > q.deadline) { toast('Čas na stávku vypršal.'); return; }
+  S.inp.bet = '';
+  DB.set('bets/' + DB.uid, { v }).catch(() => toast('Stávku sa nepodarilo odoslať.'));
+}
+function quickBet(k) {
+  const sc = score(DB.uid);
+  const v = k === 'min' ? MIN_STAKE : k === 'half' ? Math.max(MIN_STAKE, Math.floor(sc / 2)) : sc;
+  S.inp.bet = String(Math.min(v, sc)); render();
 }
 
 /* ---------- časovač a riadenie kola (len moderátor) ---------- */
+function expected() {
+  return onlineNamed().filter(u => stageOf() !== 'fin' || isFin(u));
+}
 function tick() {
   const g = G(), q = g.q;
-  if (g.phase === 'question' && q) {
+  if (q && (g.phase === 'question' || g.phase === 'bet')) {
     const rem = Math.max(0, q.deadline - DB.now());
-    const bar = $('bar'); if (bar) bar.style.width = (rem / (q.dur || HINT_MS) * 100) + '%';
+    const bar = $('bar'); if (bar) bar.style.width = (rem / (q.dur || 15000) * 100) + '%';
     const s = $('secs'); if (s) s.textContent = Math.ceil(rem / 1000);
-    const b = $('ansBtn'); if (b) b.disabled = rem <= 0;
+    ['ansBtn', 'betBtn'].forEach(id => { const b = $(id); if (b) b.disabled = rem <= 0; });
   }
   modLoop();
 }
 function modLoop() {
   const g = G(), q = g.q;
-  if (!S.isMod || busy || g.phase !== 'question' || !q || !q.open || !curQ()) return;
-  const online = Object.keys(S.players).filter(u => S.players[u].name && S.players[u].online);
-  if (online.length && online.every(u => S.ansAll[u])) { endRound(); return; }
-  if (DB.now() >= q.deadline + GRACE) {
-    if ((q.hintIndex | 0) < 4) advance(); else endRound();
+  if (!S.isMod || busy || !q || !q.open) return;
+  if (g.phase === 'bet') {
+    const ex = onlineNamed();
+    if ((ex.length && ex.every(u => S.betAll[u])) || DB.now() >= q.deadline + GRACE) toQuestion();
+  } else if (g.phase === 'question') {
+    const ex = expected();
+    if (ex.length && ex.every(u => S.ansAll[u])) { endRound(); return; }
+    if (DB.now() >= q.deadline + GRACE) {
+      if (g.stage === 'p1' && (q.hintIndex | 0) < 4) advance(); else endRound();
+    }
   }
 }
 
 /* ---------- zobrazenie ---------- */
 const ladder = hi => '<ol class="ladder" aria-label="Body za nápovedu">' +
   LADDER.map((v, i) => '<li class="' + (i < hi ? 'past' : i === hi ? 'cur' : '') + '">' + v + '</li>').join('') + '</ol>';
+const timerHtml = () => '<div class="timerrow"><div class="timer"><div class="bar" id="bar"></div></div><span class="secs" id="secs"></span></div>';
 
 function scoreboard(answered) {
-  const ids = Object.keys(S.players).filter(u => S.players[u].name);
-  ids.sort((a, b) => (S.players[b].score || 0) - (S.players[a].score || 0));
-  if (!ids.length) return '<p class="status">Zatiaľ sa nikto nepripojil.</p>';
-  return '<ul class="players" aria-label="Skóre">' + ids.map(u => {
+  const g = G(), fin = g.stage === 'fin' && g.phase !== 'lobby';
+  let ids = named();
+  const val = u => fin ? ((g.fin && g.fin.pts && g.fin.pts[u]) || 0) : score(u);
+  let watchers = [];
+  if (fin) { watchers = ids.filter(u => !isFin(u)); ids = ids.filter(isFin); }
+  ids.sort((a, b) => val(b) - val(a) || S.players[a].name.localeCompare(S.players[b].name, 'sk'));
+  if (!ids.length && !watchers.length) return '<p class="status">Zatiaľ sa nikto nepripojil.</p>';
+  let h = '<ul class="players" aria-label="Skóre">' + ids.map(u => {
     const p = S.players[u], mine = u === DB.uid;
     return '<li class="player' + (mine ? ' on' : '') + (p.online ? '' : ' off') + '">' +
       '<span class="pn">' + esc(p.name) + (mine ? ' (ty)' : '') + '</span>' +
-      '<span class="ps mono">' + (p.score || 0) + '</span>' +
-      (answered && answered[u] ? '<span class="turn got">odpovedal</span>' : '') +
+      '<span class="ps mono">' + val(u) + '</span>' +
+      (answered && answered[u] ? '<span class="turn got">hotovo</span>' : '') +
       (S.isMod && !p.online && u !== DB.uid ? '<button class="kick" data-act="kick" data-uid="' + esc(u) + '" aria-label="Odstrániť hráča ' + esc(p.name) + '" title="Odstrániť hráča">✕</button>' : '') +
       '</li>';
   }).join('') + '</ul>';
+  if (watchers.length) h += '<p class="dim">Diváci: ' + watchers.map(u => esc(S.players[u].name)).join(', ') + '</p>';
+  return h;
 }
 
-function boardHtml() {
-  const used = G().used || {};
-  if (!S.cats.length) return '';
-  return '<div class="board" role="group" aria-label="Tabuľa otázok">' + S.cats.map(c => {
-    let tiles = '';
-    let left = 0;
-    for (let i = 0; i < PER_CAT; i++) {
-      const k = c.id + '_' + i;
-      if (i >= c.n) tiles += '<div class="tile empty static" aria-hidden="true">–</div>';
-      else if (used[k]) tiles += '<div class="tile done zero static" aria-label="Otázka ' + (i + 1) + ' už bola">✓</div>';
-      else {
-        left++;
-        tiles += S.isMod
-          ? '<button class="tile" data-act="open" data-cat="' + esc(c.id) + '" data-idx="' + i + '" aria-label="' + esc(c.name) + ', otázka ' + (i + 1) + '">' + (i + 1) + '</button>'
-          : '<div class="tile static">' + (i + 1) + '</div>';
-      }
-    }
-    return '<div class="row"><div class="cat">' + esc(c.name) + '<small>zostáva ' + left + ' z ' + c.n + '</small></div>' + tiles + '</div>';
-  }).join('') + '</div>';
+function rankRows(showFin, canPick) {
+  const ids = named();
+  const s = ids.slice().sort((a, b) => score(b) - score(a) || S.players[a].name.localeCompare(S.players[b].name, 'sk'));
+  let r = 0, prev = null;
+  return '<ol class="rank">' + s.map((u, i) => {
+    if (score(u) !== prev) { r = i + 1; prev = score(u); }
+    const f = showFin && isFin(u), mine = u === DB.uid;
+    return '<li class="' + (mine ? 'me ' : '') + (f ? 'fin' : showFin ? 'out' : '') + '"><span class="rk">' + r + '.</span>' +
+      '<span class="nm">' + esc(S.players[u].name) + (mine ? ' (ty)' : '') + '</span>' +
+      (canPick ? '<button class="j' + (f ? ' on-ok' : '') + '" data-act="togglefin" data-uid="' + esc(u) + '">' + (f ? 'Finalista ✓' : 'Pridať do finále') + '</button>' : (f ? '<span class="tag">finále</span>' : '<span></span>')) +
+      '<span class="sc">' + score(u) + '</span></li>';
+  }).join('') + '</ol>';
 }
 
 function lastHtml() {
   const l = G().last;
-  if (!l) return '';
-  const rs = Object.keys(l.results || {}).map(u => {
-    const r = l.results[u];
-    return esc(r.name) + ' (' + esc(r.text) + '): <strong>' + (r.pts ? '+' + r.pts : '0') + ' b</strong>';
-  });
-  return '<div class="last"><p class="kicker">Posledná otázka · ' + esc(l.cat) + '</p><p>Správna odpoveď: <strong>' + esc(l.answer) + '</strong></p>' +
-    (rs.length ? '<p>' + rs.join(' · ') + '</p>' : '<p class="dim">Nikto neodpovedal.</p>') + '</div>';
+  if (!l || !l.lines) return '';
+  const L = l.lines, us = Object.keys(L);
+  let h = '<div class="last"><p class="kicker">Výsledok · ' + esc(TITLE[l.stage] || '') + ' · ' + l.n + '</p>';
+  if (l.stage === 'p1') h += '<p>Správna odpoveď: <strong>' + esc(l.answer) + '</strong></p>';
+  if (l.stage === 'p2') h += '<p>Téma: <strong>' + esc(l.topic) + '</strong></p>';
+  if (l.stage === 'p3') h += '<p>' + esc(l.question) + '<br>Správna odpoveď: <strong>' + esc(l.answer) + '</strong></p>';
+  if (l.stage === 'fin') {
+    h += '<p>' + esc(l.question) + '<br>Správne: <strong>' + fmt(l.answer) + (l.unit ? ' ' + esc(l.unit) : '') + '</strong></p>';
+    if (l.annulled) h += '<p><strong>Otázka sa anulovala</strong> (zhoda alebo nikto neodpovedal).</p>';
+  }
+  if (!us.length) h += '<p class="dim">Nikto neodpovedal.</p>';
+  else if (l.stage === 'fin') h += '<p>' + us.map(u => esc(L[u].name) + ': ' + fmt(L[u].text) + ' (o ' + fmt(L[u].dist) + ')' + (L[u].won ? ' <strong>· bod</strong>' : '')).join(' · ') + '</p>';
+  else h += '<p>' + us.map(u => {
+    const x = L[u];
+    return esc(x.name) + (x.text ? ' (' + esc(x.text) + (x.stake ? ', stávka ' + x.stake : '') + ')' : x.stake ? ' (stávka ' + x.stake + ')' : '') + ': <strong>' + sgn(x.d) + ' b</strong>';
+  }).join(' · ') + '</p>';
+  return h + '</div>';
 }
 
-function boardBody() {
-  let status;
-  if (!S.cats.length) status = S.isMod ? '' : 'Moderátor ešte nenahral otázky.';
-  else status = S.isMod ? 'Vyber si tému a číslo otázky.' : 'Čaká sa, kým moderátor vyberie otázku.';
-  let tools = '';
-  if (S.isMod) {
-    tools = '<div class="tools">' +
-      '<label class="btn small file">Nahrať otázky znova<input type="file" id="bankFile" accept=".json,application/json" hidden></label>' +
-      '<button class="btn small" data-act="newgame">' + (S.confirmNew ? 'Naozaj? Vynulovať skóre a tabuľu' : 'Nová hra') + '</button>' +
-      '<button class="btn small" data-act="fullreset">' + (S.confirmWipe ? 'Naozaj vymazať všetkých hráčov?' : 'Kompletný reset hry') + '</button></div>';
-  }
-  let joinCard = '';
-  if (S.isMod && !(me() && me().name)) {
-    joinCard = '<div class="card"><p class="kicker">Chceš hrať aj ty?</p><form id="joinForm" class="field" autocomplete="off"><label class="sr" for="nm">Tvoje meno</label>' +
-      '<input id="nm" type="text" maxlength="20" placeholder="Tvoje meno" autocomplete="nickname" value="' + esc(S.inp.nm) + '">' +
-      '<button type="submit" class="btn primary">Pripojiť sa ako hráč</button></form>' +
-      '<p class="dim">Počas otázky neuvidíš správnu odpoveď ani cudzie tipy, kým kolo neskončí.</p></div>';
-  }
-  return '<main>' + scoreboard() + joinCard + (status ? '<p class="status">' + status + '</p>' : '') + lastHtml() + boardHtml() + tools + '</main>';
+function adminHtml() {
+  if (!S.isMod) return '';
+  const g = G();
+  return '<div class="admin"><p class="kicker">Správa hry</p><div class="tools" style="margin-top:.4rem">' +
+    '<label class="btn small file">Nahrať otázky znova<input type="file" id="bankFile" accept=".json,application/json" hidden></label>' +
+    '<button class="btn small" data-act="lock">' + (g.locked ? 'Odomknúť pripájanie' : 'Zamknúť pripájanie') + '</button>' +
+    '<button class="btn small" data-act="restart">' + (S.confirm === 'restart' ? 'Naozaj? Vynulovať body, hráči zostanú' : 'Začať odznova (hráči zostanú)') + '</button>' +
+    '<button class="btn small" data-act="wipe">' + (S.confirm === 'wipe' ? 'Naozaj? Vymazať hru aj všetkých hráčov' : 'Vymazať aj hráčov') + '</button></div></div>';
 }
 
-function questionBody() {
-  const q = G().q, hi = q.hintIndex | 0, hints = toArr(q.hints), answered = q.answered || {};
-  const online = Object.keys(S.players).filter(u => S.players[u].name && S.players[u].online);
-  const nAns = online.filter(u => answered[u]).length;
-  let h = '<main class="qwrap"><div class="qhead"><span>' + esc(q.catName) + ' · otázka ' + q.n + '</span><span>Odpovedali: <strong>' + nAns + ' z ' + online.length + '</strong></span></div>';
-  h += '<div class="worth"><span class="pts">' + LADDER[hi] + '</span><span class="unit">b</span></div>';
-  h += ladder(hi);
-  h += '<div class="timerrow"><div class="timer"><div class="bar" id="bar"></div></div><span class="secs" id="secs"></span></div>';
-  h += '<ol class="hints" aria-label="Nápovedy">';
-  for (let i = 0; i < 5; i++) {
-    if (i < hints.length) {
-      h += '<li class="hint' + (i === hi ? ' new' : '') + '"><span class="pts">' + LADDER[i] + ' b</span><p>' + esc(hints[i]) + '</p></li>';
-    }
-  }
-  h += '</ol>';
-  const playing = !!(me() && me().name);
-  if (S.myAns) {
-    h += '<div class="locked"><small>Tvoja odpoveď je zamknutá</small><strong>' + esc(S.myAns.text) + '</strong> <span class="dim">za ' + LADDER[S.myAns.hint | 0] + ' b</span></div>';
-  } else if (playing) {
-    h += '<form id="ansForm" class="field" autocomplete="off"><label class="sr" for="ans">Tvoja odpoveď</label>' +
-      '<input id="ans" type="text" maxlength="80" placeholder="Napíš odpoveď" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.inp.ans) + '">' +
-      '<button type="submit" class="btn primary" id="ansBtn">Odoslať za ' + LADDER[hi] + ' b</button></form>' +
-      '<p class="dim">Po odoslaní sa odpoveď zamkne. Ak neodpovieš, o 15 sekúnd príde ďalšia nápoveda.</p>';
-  } else if (S.isMod) {
-    h += '<p class="status">Táto otázka ide bez teba. Ak chceš hrať, pripoj sa na tabuli pred ďalšou otázkou.</p>';
-  }
+function joinCard() {
+  return '<div class="card"><p class="kicker">Chceš hrať aj ty?</p><form id="joinForm" class="field" autocomplete="off"><label class="sr" for="nm">Tvoje meno</label>' +
+    '<input id="nm" type="text" maxlength="20" placeholder="Tvoje meno" autocomplete="nickname" value="' + esc(S.inp.nm) + '">' +
+    '<button type="submit" class="btn primary">Pripojiť sa ako hráč</button></form>' +
+    '<p class="dim">Počas kola neuvidíš správnu odpoveď, cudzie tipy ani cudzie stávky, kým kolo neskončí.</p></div>';
+}
+
+const INTRO = {
+  p1: ['10 otázok s piatimi nápovedami.', [
+    'Nápovede sa odkrývajú po jednej, každá má 15 sekúnd.',
+    'Prvá nápoveda je za 100 b, potom 80, 60, 40 a 20 b.',
+    'Odpoveď po odoslaní zamkne. Správnosť určuje moderátor.']],
+  p2: ['10 tém, v každej napíšeš ľubovoľnú odpoveď.', [
+    'Na odpoveď máš 30 sekúnd. Cieľom je napísať niečo, čo nenapíše nikto iný.',
+    'Unikátna odpoveď: +' + UNIQUE_PTS + ' b.',
+    'Ak rovnakú odpoveď napíše ' + 2 + ' hráči, každý z nich stráca ' + 2 * DUP_STEP + ' b, traja po ' + 3 * DUP_STEP + ' b, štyria po ' + 4 * DUP_STEP + ' b a tak ďalej.',
+    'Zhody a platnosť odpovedí určuje moderátor. Pod 0 b sa nejde.']],
+  p3: ['10 otázok. Najprv téma, potom stávka, potom otázka.', [
+    'Na stávku máš 20 sekúnd. Minimum je ' + MIN_STAKE + ' b, maximum tvoj aktuálny stav. Ostatní tvoju stávku nevidia.',
+    'Potom príde otázka a máš 30 sekúnd na odpoveď. Hodnotí ju moderátor.',
+    'Správne: dostaneš späť stávku navyše (stávka 100 b zmení 100 b na 200 b). Nesprávne: stávku stratíš.',
+    'Ak máš pod ' + MIN_STAKE + ' b, stávka je automaticky ' + AUTO_STAKE + ' b. Pod 0 b sa nejde.']],
+  fin: ['5 tipovacích otázok pre finalistov.', [
+    'Hrajú len hráči z čela poradia, ostatní sledujú.',
+    'Odpoveď je vždy celé číslo. Na tip máš 30 sekúnd.',
+    'Bod dostane ten, kto je najbližšie. Pri zhode (rovnaká vzdialenosť) sa otázka anuluje.',
+    'Vyhráva ten, kto ako prvý získa 3 body. Hra môže skončiť aj remízou.']]
+};
+
+function lobbyBody() {
+  const cnt = S.counts;
+  let h = '<main>';
+  h += '<p class="status">' + (S.isMod ? 'Počkaj, kým sa pripoja všetci hráči, a potom spusti hru. Tým sa zamkne pripájanie nových ľudí.' : 'Si v hre. Počkaj, kým moderátor spustí hru.') + '</p>';
+  h += scoreboard();
   if (S.isMod) {
-    h += '<div class="actions"><button class="btn" data-act="endround">Ukončiť kolo teraz</button><button class="btn" data-act="cancelq">Zrušiť otázku</button></div>';
-  }
-  h += scoreboard(answered);
+    if (!playing()) h += joinCard();
+    h += '<div class="card"><p class="kicker">Otázky v databáze</p><p>Časť 1: <strong>' + total('p1') + '</strong> · Časť 2: <strong>' + total('p2') + '</strong> · Časť 3: <strong>' + total('p3') + '</strong> · Finále: <strong>' + total('fin') + '</strong></p>' +
+      '<div class="actions"><button class="btn primary" data-act="startgame">Spustiť hru</button></div></div>';
+  } else if (!cnt) h += '<p class="status">Moderátor ešte nenahral otázky.</p>';
+  else h += '<div class="card"><p class="kicker">Ako sa hrá</p><ol class="steps"><li>Časť 1: päť nápovedí.</li><li>Časť 2: originálne odpovede.</li><li>Časť 3: stávky.</li><li>Finále: tipovačka pre najlepších.</li></ol></div>';
   return h + '</main>';
 }
 
-function revealBody() {
-  const rv = G().reveal, q = G().q || {}, ans = rv.answers || {}, hints = toArr(rv.hints);
-  const judged = Object.keys(ans).every(u => ans[u].ok === true || ans[u].ok === false);
-  let h = '<main class="qwrap"><div class="qhead"><span>' + esc(q.catName || '') + ' · otázka ' + (q.n || '') + '</span><span>Kolo skončilo</span></div>';
-  h += '<div class="card gold"><p class="kicker">Správna odpoveď</p><h2>' + esc(rv.answer) + '</h2></div>';
-  h += '<ol class="hints" aria-label="Nápovedy a odpovede">' + hints.map((t, i) => {
-    const chips = Object.keys(ans).filter(u => (ans[u].hint | 0) === i).map(u => {
-      const a = ans[u], cls = a.ok === true ? ' ok' : a.ok === false ? ' no' : '';
-      const mark = a.ok === true ? '<span class="mark">✓ +' + LADDER[i] + '</span>' : a.ok === false ? '<span class="mark">✗</span>' : '';
-      const jb = S.isMod ? '<button class="j' + (a.ok === true ? ' on-ok' : '') + '" data-act="judge" data-uid="' + esc(u) + '" data-v="1" aria-label="Označiť ' + esc(a.name) + ' ako správne">✓</button>' +
-        '<button class="j' + (a.ok === false ? ' on-no' : '') + '" data-act="judge" data-uid="' + esc(u) + '" data-v="0" aria-label="Označiť ' + esc(a.name) + ' ako nesprávne">✗</button>' : '';
-      return '<span class="chip' + cls + '"><b>' + esc(a.name) + ':</b> ' + esc(a.text) + ' ' + mark + jb + '</span>';
-    }).join('');
-    return '<li class="hint"><span class="pts">' + LADDER[i] + ' b</span><div class="body"><p>' + esc(t) + '</p>' + (chips ? '<div class="chips">' + chips + '</div>' : '') + '</div></li>';
-  }).join('') + '</ol>';
-  const silent = Object.keys(S.players).filter(u => S.players[u].name && !ans[u]).map(u => esc(S.players[u].name));
-  if (silent.length) h += '<p class="dim">Bez odpovede: ' + silent.join(', ') + '</p>';
-  if (S.isMod) {
-    h += '<div class="actions"><button class="btn primary" data-act="award"' + (judged ? '' : ' disabled') + '>Pripísať body a pokračovať</button>' +
-      (judged ? '' : '<span class="dim">Označ každú odpoveď ako správnu alebo nesprávnu.</span>') + '</div>';
-  } else {
-    h += '<p class="status">Moderátor vyhodnocuje odpovede…</p>';
-  }
-  return h + '</main>';
+function closedBody() {
+  return '<main class="setup"><div class="card gold"><h2>Hra už beží</h2><p>Pripájanie nových hráčov je zamknuté. Počkaj na ďalšiu hru, alebo požiadaj moderátora, aby pripájanie odomkol.</p></div></main>';
 }
 
 function joinBody() {
-  return '<main class="setup"><p class="lede">Zadaj svoje meno a počkaj na moderátora. Pri každej otázke uvidíš nápovedu a 15 sekúnd na odpoveď. Čím skôr uhádneš, tým viac bodov získaš. Odpoveď po odoslaní už nezmeníš.</p>' +
+  return '<main class="setup"><p class="lede">Zadaj svoje meno a počkaj na moderátora. Hra má tri časti a finále. Pravidlá uvidíš pred každou časťou.</p>' +
     ladder(-1).replace('class="ladder"', 'class="ladder big"') +
     '<form id="joinForm" class="field stack" autocomplete="off"><label class="sr" for="nm">Tvoje meno</label>' +
     '<input id="nm" type="text" maxlength="20" placeholder="Tvoje meno" autocomplete="nickname" value="' + esc(S.inp.nm) + '">' +
     '<button type="submit" class="btn primary">Vstúpiť do hry</button></form></main>';
 }
 
-function uploadCard() {
-  return '<main><div class="card gold"><h2>Nahraj otázky</h2><p>Databáza zatiaľ neobsahuje žiadne otázky. Vyber súbor <strong>otazky.json</strong>, ktorý máš uložený u seba (nikdy ho nedávaj do repozitára na GitHube).</p>' +
-    '<p><label class="btn primary file">Vybrať otazky.json<input type="file" id="bankFile" accept=".json,application/json" hidden></label></p></div></main>';
+function introBody() {
+  const st = stageOf(), g = G(), I = INTRO[st], n = (g.done | 0) + 1;
+  let h = '<main class="qwrap"><span class="partbadge">' + esc(TITLE[st]) + '</span><h2 style="margin-top:.6rem">' + esc(I[0]) + '</h2><ol class="steps">' + I[1].map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>';
+  if (st === 'fin') {
+    const f = Object.keys(g.finalists || {}).filter(u => S.players[u]);
+    h += '<div class="card gold"><p class="kicker">Finalisti</p><p><strong>' + (f.map(u => esc(S.players[u].name)).join(', ') || '—') + '</strong></p></div>';
+  }
+  h += scoreboard();
+  if (S.isMod) h += '<div class="actions"><button class="btn primary" data-act="startround">Spustiť otázku ' + n + ' z ' + total(st) + '</button></div>';
+  else h += '<p class="status">Čakáme na moderátora…</p>';
+  return h + '</main>';
+}
+
+function qhead(q, st, answered) {
+  const ex = st === 'bet' ? onlineNamed() : expected();
+  const n = ex.filter(u => answered[u]).length;
+  return '<div class="qhead"><span>' + esc(TITLE[stageOf()]) + ' · ' + q.n + ' z ' + total(stageOf()) + '</span><span>Hotovo: <strong>' + n + ' z ' + ex.length + '</strong></span></div>';
+}
+function modTools() {
+  return S.isMod ? '<div class="actions"><button class="btn" data-act="endround">' + (phaseOf() === 'bet' ? 'Preskočiť stávky' : 'Ukončiť kolo teraz') + '</button><button class="btn" data-act="cancelq">Zrušiť otázku</button></div>' : '';
+}
+
+function betBody() {
+  const q = G().q, answered = q.answered || {}, sc = score(DB.uid);
+  let h = '<main class="qwrap">' + qhead(q, 'bet', answered);
+  h += '<p class="kicker" style="margin-top:1rem">Téma otázky</p><h2 class="topic">' + esc(q.topic) + '</h2>';
+  h += timerHtml();
+  if (S.myBet) {
+    h += '<div class="locked"><small>Tvoja stávka je zamknutá</small><strong>' + S.myBet.v + ' b</strong>' + (S.myBet.auto ? ' <span class="dim">(automatická)</span>' : '') + '</div>';
+  } else if (playing()) {
+    h += '<p class="status">Máš <strong>' + sc + ' b</strong>. Vsaď aspoň ' + MIN_STAKE + ' b, najviac ' + sc + ' b. Ostatní tvoju stávku neuvidia.</p>' +
+      '<form id="betForm" class="field" autocomplete="off"><label class="sr" for="bet">Stávka</label>' +
+      '<input id="bet" type="text" inputmode="numeric" maxlength="9" placeholder="Stávka v bodoch" autocomplete="off" value="' + esc(S.inp.bet) + '">' +
+      '<button type="submit" class="btn primary" id="betBtn">Staviť</button></form>' +
+      '<div class="quick"><button class="btn small" data-act="quick" data-k="min">Minimum</button><button class="btn small" data-act="quick" data-k="half">Polovica</button><button class="btn small" data-act="quick" data-k="all">Všetko</button></div>';
+  } else if (S.isMod) h += '<p class="status">Táto otázka ide bez teba.</p>';
+  h += modTools() + scoreboard(answered);
+  return h + '</main>';
+}
+
+function answerArea(st, q) {
+  const fin = st === 'fin', can = playing() && (!fin || isFin(DB.uid));
+  if (S.myAns) {
+    return '<div class="locked"><small>Tvoja odpoveď je zamknutá</small><strong>' + esc(fin ? fmt(S.myAns.v) : S.myAns.text) + '</strong>' +
+      (st === 'p1' ? ' <span class="dim">za ' + LADDER[S.myAns.hint | 0] + ' b</span>' : '') + '</div>';
+  }
+  if (can) {
+    const ph = fin ? 'Celé číslo' : 'Napíš odpoveď';
+    return '<form id="ansForm" class="field" autocomplete="off"><label class="sr" for="ans">Tvoja odpoveď</label>' +
+      '<input id="ans" type="text" maxlength="' + (fin ? 20 : 80) + '"' + (fin ? ' inputmode="numeric"' : '') + ' placeholder="' + ph + '" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.inp.ans) + '">' +
+      '<button type="submit" class="btn primary" id="ansBtn">' + (st === 'p1' ? 'Odoslať za ' + LADDER[q.hintIndex | 0] + ' b' : 'Odoslať') + '</button></form>' +
+      '<p class="dim">Po odoslaní sa odpoveď zamkne.' + (st === 'p1' ? ' Ak neodpovieš, o chvíľu príde ďalšia nápoveda.' : '') + '</p>';
+  }
+  if (fin) return '<p class="note">Finále sleduješ ako divák.</p>';
+  if (S.isMod) return '<p class="status">Táto otázka ide bez teba.</p>';
+  return '';
+}
+
+function questionBody() {
+  const g = G(), q = g.q, st = g.stage, answered = q.answered || {};
+  let h = '<main class="qwrap">' + qhead(q, 'q', answered);
+  if (st === 'p1') {
+    const hi = q.hintIndex | 0, hints = toArr(q.hints);
+    h += '<div class="worth"><span class="pts">' + LADDER[hi] + '</span><span class="unit">b</span></div>' + ladder(hi) + timerHtml();
+    h += '<ol class="hints" aria-label="Nápovedy">';
+    hints.forEach((t, i) => {
+      h += '<li class="hint' + (i === hi ? ' new' : '') + '"><span class="pts">' + LADDER[i] + ' b</span><p>' + esc(t) + '</p></li>';
+    });
+    h += '</ol>';
+  } else if (st === 'p2') {
+    h += '<p class="kicker" style="margin-top:1rem">Téma</p><h2 class="topic">' + esc(q.topic) + '</h2>' +
+      '<p class="lede" style="margin-top:0">Napíš odpoveď, ktorú nenapíše nikto iný.</p>' + timerHtml();
+  } else if (st === 'p3') {
+    h += '<p class="kicker" style="margin-top:1rem">' + esc(q.topic) + '</p><p class="qtext">' + esc(q.text) + '</p>' + timerHtml();
+    if (S.myBet) h += '<p class="status">Tvoja stávka: <strong>' + S.myBet.v + ' b</strong>' + (S.myBet.auto ? ' (automatická)' : '') + '</p>';
+  } else {
+    h += '<p class="kicker" style="margin-top:1rem">Odhad</p><p class="qtext">' + esc(q.text) + '</p>' +
+      (q.unit ? '<p class="dim">Jednotka: ' + esc(q.unit) + '. Odpoveď je celé číslo.</p>' : '<p class="dim">Odpoveď je celé číslo.</p>') + timerHtml();
+  }
+  h += answerArea(st, q) + modTools() + scoreboard(answered);
+  return h + '</main>';
+}
+
+function judgeBtns(uid, ok) {
+  if (!S.isMod) return '';
+  return '<button class="j' + (ok === true ? ' on-ok' : '') + '" data-act="judge" data-uid="' + esc(uid) + '" data-v="1" aria-label="Správne">✓</button>' +
+    '<button class="j' + (ok === false ? ' on-no' : '') + '" data-act="judge" data-uid="' + esc(uid) + '" data-v="0" aria-label="Nesprávne">✗</button>';
+}
+
+function reveal1(rv) {
+  const ans = rv.answers || {}, hints = toArr(rv.hints);
+  let h = '<div class="card gold"><p class="kicker">Správna odpoveď</p><h2>' + esc(rv.answer) + '</h2></div>';
+  h += '<ol class="hints" aria-label="Nápovedy a odpovede">' + hints.map((t, i) => {
+    const chips = Object.keys(ans).filter(u => (ans[u].hint | 0) === i).map(u => {
+      const a = ans[u], cls = a.ok === true ? ' ok' : a.ok === false ? ' no' : '';
+      const mark = a.ok === true ? '<span class="mark">✓ +' + LADDER[i] + '</span>' : a.ok === false ? '<span class="mark">✗</span>' : '';
+      return '<span class="chip' + cls + '"><b>' + esc(a.name) + ':</b> ' + esc(a.text) + ' ' + mark + judgeBtns(u, a.ok) + '</span>';
+    }).join('');
+    return '<li class="hint"><span class="pts">' + LADDER[i] + ' b</span><div class="body"><p>' + esc(t) + '</p>' + (chips ? '<div class="chips">' + chips + '</div>' : '') + '</div></li>';
+  }).join('') + '</ol>';
+  const silent = named().filter(u => !ans[u]).map(u => esc(S.players[u].name));
+  if (silent.length) h += '<p class="dim">Bez odpovede: ' + silent.join(', ') + '</p>';
+  const ok = Object.keys(ans).every(u => ans[u].ok === true || ans[u].ok === false);
+  return { h, ok, msg: 'Označ každú odpoveď ako správnu alebo nesprávnu.' };
+}
+
+function reveal2(rv) {
+  const items = rv.items || {}, d = p2Deltas(items);
+  const cl = {}, bad = [];
+  Object.keys(items).forEach(u => {
+    const it = items[u];
+    if (it.bad || !it.text) { bad.push(u); return; }
+    const k = it.g != null ? 'g' + it.g : 'u' + u;
+    (cl[k] = cl[k] || []).push(u);
+  });
+  const list = Object.keys(cl).map(k => cl[k]).sort((a, b) => items[a[0]].text.toLowerCase().localeCompare(items[b[0]].text.toLowerCase(), 'sk'));
+  const chip = u => {
+    const it = items[u], inner = '<b>' + esc(it.text) + '</b> <span class="dim">' + esc(it.name) + '</span>';
+    return S.isMod
+      ? '<button class="chip' + (S.sel[u] ? ' sel' : '') + '" data-act="sel" data-uid="' + esc(u) + '" aria-pressed="' + (S.sel[u] ? 'true' : 'false') + '">' + inner + '</button>'
+      : '<span class="chip">' + inner + '</span>';
+  };
+  let h = '<div class="card gold"><p class="kicker">Téma</p><h2>' + esc(rv.topic) + '</h2></div>';
+  if (S.isMod) h += '<div class="note">Klikni na odpovede, ktoré považuješ za rovnaké, a stlač „Spojiť“. Nezmyselnú odpoveď označ ako neplatnú (0 b). Body sa počítajú automaticky podľa tvojho rozhodnutia.</div>' +
+    '<div class="actions"><button class="btn small" data-act="p2group">Spojiť vybrané ako rovnaké</button><button class="btn small" data-act="p2ungroup">Oddeliť vybrané</button><button class="btn small" data-act="p2bad">Neplatná / platná</button></div>';
+  h += list.map(m => {
+    const v = d[m[0]], cls = m.length > 1 ? 'dup' : 'uni';
+    return '<div class="cluster ' + cls + '"><div class="cl-body"><div class="chips" style="margin:0">' + m.map(chip).join('') + '</div>' +
+      (m.length > 1 ? '<p class="dim" style="margin:.3rem 0 0">Rovnaká odpoveď × ' + m.length + '</p>' : '') + '</div><span class="cl-pts ' + (v > 0 ? 'pos' : 'neg') + '">' + sgn(v) + (m.length > 1 ? ' každý' : '') + '</span></div>';
+  }).join('');
+  if (bad.length) h += '<div class="cluster off"><div class="cl-body"><p class="kicker" style="margin:0 0 .3rem">Neplatné alebo prázdne (0 b)</p><div class="chips" style="margin:0">' + bad.map(chip).join('') + '</div></div><span class="cl-pts">0</span></div>';
+  const silent = named().filter(u => !items[u]).map(u => esc(S.players[u].name));
+  if (silent.length) h += '<p class="dim">Bez odpovede: ' + silent.join(', ') + '</p>';
+  return { h, ok: true, msg: '' };
+}
+
+function reveal3(rv) {
+  const rows = rv.rows || {}, us = Object.keys(rows);
+  let h = '<div class="card gold"><p class="kicker">' + esc(rv.topic) + '</p><p class="qtext" style="margin:.2rem 0">' + esc(rv.question) + '</p><p class="kicker" style="margin:.6rem 0 0">Správna odpoveď</p><h2>' + esc(rv.answer) + '</h2></div>';
+  h += us.map(u => {
+    const r = rows[u], cls = r.ok === true ? 'uni' : r.ok === false ? 'dup' : '';
+    const res = r.ok === true ? '<span class="cl-pts pos">+' + r.v + '</span>' : r.ok === false ? '<span class="cl-pts neg">−' + r.v + '</span>' : '<span class="cl-pts dim">±' + r.v + '</span>';
+    return '<div class="cluster ' + cls + '"><div class="cl-body"><b>' + esc(r.name) + '</b> · stávka <b>' + r.v + ' b</b>' + (r.auto ? ' <span class="dim">(automatická)</span>' : '') +
+      '<br><span class="dim">Odpoveď:</span> ' + (r.text ? esc(r.text) : '<span class="dim">—</span>') + '</div><div class="cl-side">' + judgeBtns(u, r.ok) + res + '</div></div>';
+  }).join('');
+  const ok = us.every(u => rows[u].ok === true || rows[u].ok === false);
+  return { h, ok, msg: 'Označ každú odpoveď ako správnu alebo nesprávnu.' };
+}
+
+function reveal4(rv) {
+  const gs = rv.guesses || {}, us = Object.keys(gs).sort((a, b) => gs[a].d - gs[b].d);
+  let h = '<div class="card gold"><p class="qtext" style="margin:.2rem 0">' + esc(rv.question) + '</p><p class="kicker" style="margin:.6rem 0 0">Správna odpoveď</p><h2>' + fmt(rv.answer) + (rv.unit ? ' ' + esc(rv.unit) : '') + '</h2></div>';
+  h += us.map(u => {
+    const x = gs[u], won = rv.winner === u;
+    return '<div class="cluster' + (won ? ' win' : '') + '"><div class="cl-body"><b>' + esc(x.name) + '</b>: ' + fmt(x.v) + '<br><span class="dim">vedľa o ' + fmt(x.d) + '</span></div>' + (won ? '<span class="cl-pts pos">bod</span>' : '') + '</div>';
+  }).join('');
+  if (!us.length) h += '<p class="dim">Nikto neodpovedal.</p>';
+  h += '<p class="status">' + (rv.winner ? 'Bod získava <strong>' + esc((gs[rv.winner] || {}).name) + '</strong>.' : '<strong>Otázka sa anuluje</strong> (zhoda alebo nikto neodpovedal).') + '</p>';
+  return { h, ok: true, msg: '' };
+}
+
+function revealBody() {
+  const rv = G().reveal, q = G().q || {}, st = stageOf();
+  const r = st === 'p1' ? reveal1(rv) : st === 'p2' ? reveal2(rv) : st === 'p3' ? reveal3(rv) : reveal4(rv);
+  let h = '<main class="qwrap"><div class="qhead"><span>' + esc(TITLE[st]) + ' · ' + (q.n || '') + ' z ' + total(st) + '</span><span>Kolo skončilo</span></div>' + r.h;
+  if (S.isMod) {
+    h += '<div class="actions"><button class="btn primary" data-act="award"' + (r.ok ? '' : ' disabled') + '>' + (st === 'fin' ? 'Pokračovať' : 'Pripísať body a pokračovať') + '</button>' +
+      (r.ok ? '' : '<span class="dim">' + r.msg + '</span>') + '</div>';
+  } else h += '<p class="status">Moderátor vyhodnocuje…</p>';
+  return h + '</main>';
+}
+
+function betweenBody() {
+  const st = stageOf(), n = (G().done | 0) + 1;
+  let h = '<main class="qwrap"><span class="partbadge">' + esc(TITLE[st]) + '</span>' + lastHtml() + '<h2 style="margin-top:1rem">Skóre</h2>' + scoreboard();
+  if (S.isMod) h += '<div class="actions"><button class="btn primary" data-act="startround">Spustiť otázku ' + n + ' z ' + total(st) + '</button></div>';
+  else h += '<p class="status">Ďalšia otázka čoskoro…</p>';
+  return h + '</main>';
+}
+
+function rankingBody() {
+  const st = stageOf(), isLast = st === 'p3';
+  const nextLbl = st === 'p1' ? 'Začať časť 2' : st === 'p2' ? 'Začať časť 3' : 'Začať finále';
+  let h = '<main class="qwrap"><span class="partbadge">Koniec: ' + esc(TITLE[st]) + '</span><h2 style="margin-top:.6rem">Priebežné poradie</h2>' + rankRows(isLast, S.isMod && isLast);
+  if (isLast) {
+    const f = Object.keys(G().finalists || {}).filter(u => S.players[u]);
+    h += '<div class="card gold"><p class="kicker">Do finále postupujú</p><p><strong>' + (f.map(u => esc(S.players[u].name)).join(', ') || '—') + '</strong></p>' +
+      (S.isMod ? '<p class="dim">Prvých dvoch a všetci s rovnakým skóre ako druhý. Zoznam môžeš upraviť tlačidlami pri mene.</p>' : '') + '</div>';
+  }
+  h += lastHtml();
+  if (S.isMod) h += '<div class="actions"><button class="btn primary" data-act="nextstage">' + nextLbl + '</button></div>';
+  else h += '<p class="status">Čakáme na moderátora…</p>';
+  return h + '</main>';
+}
+
+function overBody() {
+  const o = G().over || {}, w = Object.keys(o.winners || {}).map(u => esc(o.winners[u]));
+  let h = '<main class="qwrap"><span class="partbadge">Koniec hry</span>';
+  if (o.draw) h += '<h2 class="topic">Remíza</h2><p class="lede" style="margin-top:0">Zhodli sa: <strong>' + (w.join(', ') || 'nikto') + '</strong>.</p>';
+  else h += '<p class="kicker" style="margin-top:1rem">Víťaz</p><h2 class="topic">' + w.join(', ') + '</h2>';
+  h += '<h2 style="margin-top:1.2rem">Finále</h2>' + scoreboard() + '<h2 style="margin-top:1.2rem">Celkové poradie pred finále</h2>' + rankRows(true, false) + lastHtml();
+  return h + '</main>';
 }
 
 function loginHtml() {
@@ -743,22 +1175,35 @@ function loginHtml() {
   return h + '</div>';
 }
 
+function uploadCard() {
+  return '<main><div class="card gold"><h2>Nahraj otázky</h2><p>Databáza zatiaľ neobsahuje žiadne otázky. Vyber súbor <strong>otazky.json</strong>, ktorý máš uložený u seba (nikdy ho nedávaj do repozitára na GitHube).</p>' +
+    '<p><label class="btn primary file">Vybrať otazky.json<input type="file" id="bankFile" accept=".json,application/json" hidden></label></p></div></main>';
+}
+
 function view() {
   let body;
-  if (S.stage === 'boot') body = '<p class="status">Pripájam sa…</p>';
-  else if (S.stage === 'error') body = '<div class="card"><h2>Pripojenie zlyhalo</h2><p>' + esc(S.err) + '</p><p class="dim">Skontroluj firebase-config.js a pravidlá databázy a stránku obnov.</p></div>';
+  if (S.boot === 'boot') body = '<p class="status">Pripájam sa…</p>';
+  else if (S.boot === 'error') body = '<div class="card"><h2>Pripojenie zlyhalo</h2><p>' + esc(S.err) + '</p><p class="dim">Skontroluj firebase-config.js a pravidlá databázy a stránku obnov.</p></div>';
   else {
-    const g = G();
-    const live = g.phase === 'question' && g.q ? 'q' : g.phase === 'reveal' && g.reveal ? 'r' : 'b';
-    if (S.isMod) body = !S.bank ? uploadCard() : live === 'q' ? questionBody() : live === 'r' ? revealBody() : boardBody();
-    else if (!(me() && me().name)) body = joinBody();
-    else body = live === 'q' ? questionBody() : live === 'r' ? revealBody() : boardBody();
+    const g = G(), ph = phaseOf();
+    if (S.isMod && !S.counts) body = uploadCard();
+    else if (!S.isMod && !playing()) body = (g.locked || ph !== 'lobby') ? closedBody() : joinBody();
+    else if (ph === 'lobby') body = lobbyBody();
+    else if (ph === 'intro') body = introBody();
+    else if (ph === 'bet' && g.q) body = betBody();
+    else if (ph === 'question' && g.q) body = questionBody();
+    else if (ph === 'reveal' && g.reveal) body = revealBody();
+    else if (ph === 'between') body = betweenBody();
+    else if (ph === 'ranking') body = rankingBody();
+    else if (ph === 'over') body = overBody();
+    else body = '<p class="status">Načítavam…</p>';
+    if (S.isMod && S.counts) body += adminHtml();
   }
   let who = '';
-  if (S.isMod) who = '<span class="badge mod">Moderátor</span>' + (me() && me().name ? '<span class="badge">' + esc(me().name) + '</span>' : '') + '<button class="btn small" data-act="logout">Odhlásiť</button>';
-  else if (me() && me().name) who = '<span class="badge">' + esc(me().name) + '</span>';
+  if (S.isMod) who = '<span class="badge mod">Moderátor</span>' + (playing() ? '<span class="badge">' + esc(me().name) + '</span>' : '') + '<button class="btn small" data-act="logout">Odhlásiť</button>';
+  else if (playing()) who = '<span class="badge">' + esc(me().name) + '</span><span class="badge">' + score(DB.uid) + ' b</span>';
   const banner = DEMO ? '<p class="banner">Demo režim: hra funguje len medzi kartami v tomto prehliadači. Pre online hru vyplň súbor firebase-config.js.</p>' : '';
-  return banner + '<header class="top"><div><p class="kicker">Kvíz s nápovedami</p><h1>Päť nápovedí</h1></div><div class="who">' + who + '</div></header>' +
+  return banner + '<header class="top"><div><p class="kicker">Kvíz v troch častiach</p><h1>Päť nápovedí</h1></div><div class="who">' + who + '</div></header>' +
     body + loginHtml() + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
 }
 
@@ -784,30 +1229,34 @@ $app.addEventListener('submit', e => {
   e.preventDefault();
   const id = e.target.id;
   if (id === 'ansForm') submitAnswer();
+  else if (id === 'betForm') submitBet();
   else if (id === 'joinForm') join();
   else if (id === 'loginForm') modLogin();
 });
 $app.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
-  const a = b.getAttribute('data-act');
-  let confirmChanged = false;
-  if (a !== 'newgame' && S.confirmNew) { S.confirmNew = false; confirmChanged = true; }
-  if (a !== 'fullreset' && S.confirmWipe) { S.confirmWipe = false; confirmChanged = true; }
-  if (confirmChanged) render();
+  const a = b.getAttribute('data-act'), uid = b.getAttribute('data-uid');
+  if (a !== 'restart' && a !== 'wipe' && S.confirm) { S.confirm = ''; render(); }
   if (a === 'logintoggle') { S.loginOpen = !S.loginOpen; render(); }
   else if (a === 'logout') modLogout();
-  else if (a === 'open') startQuestion(b.getAttribute('data-cat'), +b.getAttribute('data-idx'));
-  else if (a === 'endround') endRound();
-  else if (a === 'cancelq') cancelQuestion();
-  else if (a === 'judge') judge(b.getAttribute('data-uid'), b.getAttribute('data-v') === '1');
+  else if (a === 'startgame') startGame();
+  else if (a === 'startround') startRound();
+  else if (a === 'endround') { if (phaseOf() === 'bet') toQuestion(); else endRound(); }
+  else if (a === 'cancelq') cancelRound();
+  else if (a === 'judge') judge(uid, b.getAttribute('data-v') === '1');
   else if (a === 'award') award();
-  else if (a === 'newgame') newGame();
-  else if (a === 'fullreset') completeReset();
-  else if (a === 'kick') {
-    const u = b.getAttribute('data-uid');
-    write({ ['players/' + u]: null, ['answers/' + u]: null });
-  }
+  else if (a === 'nextstage') nextStage();
+  else if (a === 'togglefin') toggleFin(uid);
+  else if (a === 'lock') toggleLock();
+  else if (a === 'restart') resetGame(false);
+  else if (a === 'wipe') resetGame(true);
+  else if (a === 'quick') quickBet(b.getAttribute('data-k'));
+  else if (a === 'sel') { if (S.sel[uid]) delete S.sel[uid]; else S.sel[uid] = true; render(); }
+  else if (a === 'p2group') p2Group();
+  else if (a === 'p2ungroup') p2Ungroup();
+  else if (a === 'p2bad') p2Bad();
+  else if (a === 'kick') write({ ['players/' + uid]: null, ['answers/' + uid]: null, ['bets/' + uid]: null });
 });
 
 boot();

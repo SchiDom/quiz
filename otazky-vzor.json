@@ -1,0 +1,193 @@
+{
+  "_pozn": "VZOR. Časť 1: presne 5 nápovedí, od najťažšej (100 b) po najľahšiu (20 b). Časť 2: len témy. Časť 3: téma + otázka + odpoveď. Finále: odpoveď musí byť celé číslo. Riadky začínajúce VZOR si nahraď vlastnými. Tento súbor nikdy nedávaj na GitHub.",
+  "part1": [
+    {
+      "answer": "Grónsko",
+      "hints": [
+        "Patrí medzi najredšie osídlené územia sveta, na jedného človeka tu pripadá zhruba sedem štvorcových kilometrov.",
+        "V roku 1985 ako prvé územie opustilo predchodcu dnešnej Európskej únie, hoci k nemu pristúpilo ešte ako súčasť iného štátu.",
+        "Hlavné mesto Nuuk leží na juhozápadnom pobreží a žije v ňom takmer tretina obyvateľov.",
+        "Až približne osemdesiat percent jeho plochy pokrýva ľadový štít.",
+        "Najväčší ostrov sveta, ktorý patrí Dánsku."
+      ]
+    },
+    {
+      "answer": "Usain Bolt",
+      "hints": [
+        "Stometrovú trať zvláda približne v 41 krokoch, menej než súperi, a pomalší štart si vynahrádza dĺžkou kroku.",
+        "V detstve hral kriket a futbal a k šprintu ho nasmeroval tréner kriketového tímu.",
+        "Na olympiáde v Pekingu 2008 spomalil tesne pred cieľom a aj tak vytvoril nový svetový rekord.",
+        "Svetový rekord na stometrovej trati, 9,58 s, drží od roku 2009 z Berlína.",
+        "Jamajský šprintér známy víťaznou pózou blesku."
+      ]
+    },
+    {
+      "answer": "Žiarovka",
+      "hints": [
+        "Najdlhšie nepretržite horiaci exemplár svieti v požiarnej stanici v kalifornskom Livermore od roku 1901.",
+        "Joseph Swan v Anglicku predviedol funkčnú verziu v roku 1878, takmer súčasne s Edisonom.",
+        "Vlákno je dnes väčšinou volfrámové, pôvodne bolo zuhoľnatené z bavlny či bambusu.",
+        "Postupne ju vytláčajú technológie so svetelnými diódami.",
+        "Symbol nápadu, ktorý komiksové postavy zvyknú mať nad hlavou."
+      ]
+    },
+    {
+      "answer": "Bern",
+      "hints": [
+        "Podľa tradície ho pri založení v roku 1191 pomenovali po zvere, ktorú Berthold V. ulovil ako prvú.",
+        "Jeho symbolom je veža z 13. storočia s astronomickými hodinami z 16. storočia.",
+        "Staré mesto je od roku 1983 zapísané v zozname UNESCO.",
+        "Oficiálne je to len „federálne mesto“, pretože ústava slovo hlavné mesto nepoužíva.",
+        "Hlavné mesto krajiny hodiniek a čokolády."
+      ]
+    },
+    {
+      "answer": "Ford Model T",
+      "hints": [
+        "V rokoch 1914 až 1925 sa dodával len v jednej farbe, lebo práve tento lak schol najrýchlejšie.",
+        "Na prvej pohyblivej montážnej linke v roku 1913 sa čas zloženia skrátil z 12 hodín na približne 90 minút.",
+        "Vyrobilo sa ich vyše 15 miliónov kusov, čo bol dlho rekord.",
+        "Štvorvalcový motor mal výkon okolo 20 koní.",
+        "Masovo vyrábané americké auto, ktoré motorizovalo celé národy, prezývané Tin Lizzie."
+      ]
+    },
+    {
+      "answer": "Francúzska revolúcia",
+      "hints": [
+        "Zlomovým bodom bola v lete 1789 takzvaná Veľká bázeň, keď sa na vidieku šírili zvesti o zbojníkoch a šľachtických sprisahaniach.",
+        "Zástupcovia tretieho stavu sa 20. júna 1789 v miestnosti s loptovou hrou zaprisahali, že sa nerozídu, kým krajina nebude mať ústavu.",
+        "Dňa 14. júla 1789 Parížania dobyli pevnosť Bastilu.",
+        "Heslom bolo Sloboda, rovnosť, bratstvo a symbolom gilotína.",
+        "Prevrat z konca 18. storočia, ktorý v krajine zvrhol kráľa Ľudovíta XVI."
+      ]
+    },
+    {
+      "answer": "Saturn",
+      "hints": [
+        "Jeho priemerná hustota je menšia než hustota vody, takže by v dostatočne veľkej vani plával.",
+        "Na severnom póle má útvar v tvare šesťuholníka, široký viac než dve Zeme.",
+        "Sonda Cassini ho skúmala v rokoch 2004 až 2017 a skončila zámerným ponorom do jeho atmosféry.",
+        "Jeho najväčší mesiac Titan má hustú atmosféru a jazerá z metánu.",
+        "Planéta s výraznými prstencami."
+      ]
+    },
+    {
+      "answer": "Bajkal",
+      "hints": [
+        "Žije v ňom jeden z mála sladkovodných druhov tuleňov na svete.",
+        "Obsahuje približne pätinu sladkej vody na povrchu planéty, ktorá nie je zamrznutá.",
+        "Vzniklo pred asi 25 miliónmi rokov v zlomovej trhline a je najstarším jazerom na svete.",
+        "Dosahuje hĺbku až 1 642 metrov.",
+        "Najhlbšie jazero sveta, leží na Sibíri."
+      ]
+    },
+    {
+      "answer": "Marilyn Monroe",
+      "hints": [
+        "Narodila sa pod menom Norma Jeane Mortenson a časť detstva strávila v pestúnskych rodinách.",
+        "Počas vojny pracovala v továrni na lietadlá, kde ju v roku 1945 odfotil armádny fotograf.",
+        "V roku 1962 spievala prezidentovi Kennedymu k narodeninám v Madison Square Garden.",
+        "Slávna je scéna v bielych šatách nad vetracím otvorom metra vo filme Sedem rokov svrbenia.",
+        "Americká herečka, blondínka, ktorá zomrela v roku 1962."
+      ]
+    },
+    {
+      "answer": "Penicilín",
+      "hints": [
+        "Objavil sa náhodou v septembri 1928, keď sa po návrate z dovolenky na zabudnutej miske objavila plesnivina.",
+        "Prvým pacientom liečeným čistou formou bol v roku 1941 policajt Albert Alexander, ktorý nakoniec zomrel, lebo zásoby došli.",
+        "Za objav získali Nobelovu cenu v roku 1945 Fleming, Florey a Chain.",
+        "Používa sa proti bakteriálnym infekciám, ale nie proti vírusom.",
+        "Prvé antibiotikum, ktoré vzniklo z plesne."
+      ]
+    }
+  ],
+  "part2": [
+    "Zvieratá",
+    "Hlavné mestá",
+    "Ovocie",
+    "Mužské mená",
+    "Značky áut",
+    "Slovenské mestá",
+    "Povolania",
+    "Farby",
+    "Športy",
+    "Jedlá"
+  ],
+  "part3": [
+    {
+      "topic": "Geografia",
+      "question": "Ktorá rieka je najdlhšia v Európe?",
+      "answer": "Volga"
+    },
+    {
+      "topic": "VZOR téma 2",
+      "question": "VZOR: sem napíš otázku č. 2",
+      "answer": "VZOR odpoveď"
+    },
+    {
+      "topic": "VZOR téma 3",
+      "question": "VZOR: sem napíš otázku č. 3",
+      "answer": "VZOR odpoveď"
+    },
+    {
+      "topic": "VZOR téma 4",
+      "question": "VZOR: sem napíš otázku č. 4",
+      "answer": "VZOR odpoveď"
+    },
+    {
+      "topic": "VZOR téma 5",
+      "question": "VZOR: sem napíš otázku č. 5",
+      "answer": "VZOR odpoveď"
+    },
+    {
+      "topic": "VZOR téma 6",
+      "question": "VZOR: sem napíš otázku č. 6",
+      "answer": "VZOR odpoveď"
+    },
+    {
+      "topic": "VZOR téma 7",
+      "question": "VZOR: sem napíš otázku č. 7",
+      "answer": "VZOR odpoveď"
+    },
+    {
+      "topic": "VZOR téma 8",
+      "question": "VZOR: sem napíš otázku č. 8",
+      "answer": "VZOR odpoveď"
+    },
+    {
+      "topic": "VZOR téma 9",
+      "question": "VZOR: sem napíš otázku č. 9",
+      "answer": "VZOR odpoveď"
+    },
+    {
+      "topic": "VZOR téma 10",
+      "question": "VZOR: sem napíš otázku č. 10",
+      "answer": "VZOR odpoveď"
+    }
+  ],
+  "final": [
+    {
+      "question": "Koľko poschodí má Burdž Chalífa?",
+      "answer": 163,
+      "unit": "poschodí"
+    },
+    {
+      "question": "V ktorom roku bola založená Bratislavská univerzita Komenského?",
+      "answer": 1919
+    },
+    {
+      "question": "Koľko metrov meria najvyššia hora sveta?",
+      "answer": 8849,
+      "unit": "m"
+    },
+    {
+      "question": "VZOR: sem napíš tipovaciu otázku 4",
+      "answer": 100
+    },
+    {
+      "question": "VZOR: sem napíš tipovaciu otázku 5",
+      "answer": 100
+    }
+  ]
+}
