@@ -266,7 +266,7 @@ main>*{margin-top:0!important;margin-bottom:0!important}
 'use strict';
 
 const LADDER = [100, 80, 60, 40, 20];
-const T = Object.assign({ hint: 15000, p2: 30000, bet: 20000, p3: 30000, fin: 30000 }, window.PN_MS || {});
+const T = Object.assign({ hint: 20000, p2: 30000, bet: 20000, p3: 30000, fin: 30000 }, window.PN_MS || {});
 if (window.PN_HINT_MS) T.hint = window.PN_HINT_MS;
 const GRACE = 700;
 const UNIQUE_PTS = 25, DUP_STEP = 10, MIN_STAKE = 10, AUTO_STAKE = 50;
@@ -859,7 +859,7 @@ function tick() {
   const g = G(), q = g.q;
   if (q && (g.phase === 'question' || g.phase === 'bet')) {
     const rem = Math.max(0, q.deadline - DB.now());
-    const bar = $('bar'); if (bar) bar.style.width = (rem / (q.dur || 25000) * 100) + '%';
+    const bar = $('bar'); if (bar) bar.style.width = (rem / (q.dur || 20000) * 100) + '%';
     const s = $('secs'); if (s) s.textContent = Math.ceil(rem / 1000);
     ['ansBtn', 'betBtn'].forEach(id => { const b = $(id); if (b) b.disabled = rem <= 0; });
   }
@@ -962,7 +962,7 @@ function joinCard() {
 
 const INTRO = {
   p1: ['10 otázok s piatimi nápovedami.', [
-    'Nápovede sa odkrývajú po jednej, každá má 25 sekúnd.',
+    'Nápovede sa odkrývajú po jednej, každá má 20 sekúnd.',
     'Prvá nápoveda je za 100 b, potom 80, 60, 40 a 20 b.',
     'Odpoveď po odoslaní zamkne. Správnosť určuje moderátor.']],
   p2: ['10 tém, v každej napíšeš ľubovoľnú odpoveď.', [
@@ -992,7 +992,6 @@ function lobbyBody() {
     h += '<div class="card"><p class="kicker">Otázky v databáze</p><p>Časť 1: <strong>' + total('p1') + '</strong> · Časť 2: <strong>' + total('p2') + '</strong> · Časť 3: <strong>' + total('p3') + '</strong> · Finále: <strong>' + total('fin') + '</strong></p>' +
       '<div class="actions"><button class="btn primary" data-act="startgame">Spustiť hru</button></div></div>';
   } else if (!cnt) h += '<p class="status">Moderátor ešte nenahral otázky.</p>';
-  else h += '<div class="card"><p class="kicker">Ako sa hrá</p><ol class="steps"><li>Časť 1: päť nápovedí.</li><li>Časť 2: originálne odpovede.</li><li>Časť 3: stávky.</li><li>Finále: tipovačka pre najlepších.</li></ol></div>';
   return h + '</main>';
 }
 
@@ -1002,7 +1001,6 @@ function closedBody() {
 
 function joinBody() {
   return '<main><p class="lede">Zadaj svoje meno a počkaj na moderátora. Hra má tri časti a finále. Pravidlá uvidíš pred každou časťou.</p>' +
-    ladder(-1).replace('class="ladder"', 'class="ladder big"') +
     '<form id="joinForm" class="field stack" autocomplete="off"><label class="sr" for="nm">Tvoje meno</label>' +
     '<input id="nm" type="text" maxlength="20" placeholder="Tvoje meno" autocomplete="nickname" value="' + esc(S.inp.nm) + '">' +
     '<button type="submit" class="btn primary">Vstúpiť do hry</button></form></main>';
@@ -1071,7 +1069,7 @@ function questionBody() {
   let h = '<main>' + qhead(q, 'q', answered);
   if (st === 'p1') {
     const hi = q.hintIndex | 0, hints = toArr(q.hints);
-    h += '<div class="sec"><div class="worth"><span class="pts">' + LADDER[hi] + '</span><span class="unit">b</span></div>' + ladder(hi) + timerHtml() + '</div>';
+    h += '<div class="sec">' + ladder(hi) + timerHtml() + '</div>';
     h += aboutHtml(q);
     h += '<ol class="hints" aria-label="Nápovedy">';
     hints.forEach((t, i) => {
@@ -1087,7 +1085,7 @@ function questionBody() {
     h += '<div class="sec"><p class="kicker">Odhad</p><p class="qtext">' + esc(q.text) + '</p>' +
       (q.unit ? '<p class="dim">Jednotka: ' + esc(q.unit) + '. Odpoveď je celé číslo.</p>' : '<p class="dim">Odpoveď je celé číslo.</p>') + timerHtml() + '</div>';
   }
-  h += answerArea(st, q) + modTools() + scoreboard(answered);
+  h += answerArea(st, q) + modTools();
   return h + '</main>';
 }
 
